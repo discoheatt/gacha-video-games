@@ -1,0 +1,637 @@
+import { useState, useRef, useEffect, useCallback } from "react";
+
+const TIER_STYLES = {
+  Common:    { border:"#9ca3af", glow:"#9ca3af33", label:"COMMON",    badge:"#6b7280", shine:false, flashColor:"#9ca3af33" },
+  Rare:      { border:"#3b82f6", glow:"#3b82f680", label:"RARE",      badge:"#2563eb", shine:true,  flashColor:"#3b82f655" },
+  Epic:      { border:"#a855f7", glow:"#a855f799", label:"EPIC",      badge:"#7c3aed", shine:true,  flashColor:"#a855f755" },
+  Legendary: { border:"#f59e0b", glow:"#f59e0baa", label:"LEGENDARY", badge:"#d97706", shine:true,  flashColor:"#f59e0b66" },
+  Shiny:     { border:"#f472b6", glow:"#f472b699", label:"✦ SHINY ✦", badge:"#db2777", shine:true,  flashColor:"#f472b677" },
+};
+const TYPE_COLORS = {
+  Fire:     { bg:"#7f1d1d", accent:"#ef4444", icon:"🔥" },
+  Water:    { bg:"#1e3a5f", accent:"#3b82f6", icon:"💧" },
+  Tech:     { bg:"#1a2e1a", accent:"#22c55e", icon:"⚙️" },
+  Magic:    { bg:"#2d1b69", accent:"#a855f7", icon:"✨" },
+  Stealth:  { bg:"#1a1a2e", accent:"#6366f1", icon:"🗡️" },
+  Nature:   { bg:"#14290f", accent:"#84cc16", icon:"🌿" },
+  Dark:     { bg:"#1a0a0a", accent:"#dc2626", icon:"💀" },
+  Lightning:{ bg:"#1a1a0a", accent:"#eab308", icon:"⚡" },
+};
+const ALL_CARDS = [
+  { id:1,  name:"Heihachi",     game:"Tekken",               tier:"Legendary", type:"Lightning", hp:140, art:"", attack:{name:"Devil Fist",damage:62},         ability:{name:"Mishima Rage",         desc:"At 50% HP or below, gain +20 damage permanently."} },
+  { id:2,  name:"Kazuya",       game:"Tekken",               tier:"Epic",      type:"Dark",      hp:125, art:"", attack:{name:"Demon God Fist",damage:52},      ability:{name:"Devil Gene",           desc:"Once per battle, next attack deals double damage."} },
+  { id:3,  name:"Ryu",          game:"Street Fighter",       tier:"Rare",      type:"Fire",      hp:95,  art:"", attack:{name:"Hadouken",damage:38},            ability:{name:"Satsui no Hado",       desc:"Charge 1 turn. Next Hadouken deals 80 and stuns."} },
+  { id:4,  name:"Akuma",        game:"Street Fighter",       tier:"Shiny",     type:"Dark",      hp:155, art:"", attack:{name:"Gou Hadouken",damage:75},        ability:{name:"Raging Demon",         desc:"Instantly KO enemy below 30% HP. Once only."} },
+  { id:5,  name:"CJ",           game:"GTA San Andreas",      tier:"Rare",      type:"Stealth",   hp:90,  art:"", attack:{name:"Drive-By",damage:36},            ability:{name:"Grove Street OG",      desc:"Summon ally that blocks next attack."} },
+  { id:6,  name:"Trevor",       game:"GTA V",                tier:"Epic",      type:"Fire",      hp:130, art:"", attack:{name:"Rampage",damage:55},             ability:{name:"Unhinged",             desc:"Reduce all incoming damage by 15 for 3 turns."} },
+  { id:7,  name:"Master Chief", game:"Halo",                 tier:"Epic",      type:"Tech",      hp:125, art:"", attack:{name:"BR Burst",damage:50},            ability:{name:"Mjolnir Shield",       desc:"Regen 15 HP each turn for 3 turns."} },
+  { id:8,  name:"The Arbiter",  game:"Halo 2",               tier:"Rare",      type:"Stealth",   hp:100, art:"", attack:{name:"Energy Sword",damage:44},        ability:{name:"Active Camo",          desc:"Untargetable for 1 turn. Enemy skips."} },
+  { id:9,  name:"Link",         game:"Ocarina of Time",      tier:"Rare",      type:"Magic",     hp:90,  art:"https://upload.wikimedia.org/wikipedia/en/b/b7/Link_Artwork_1_%28Ocarina_of_Time%29.png", attack:{name:"Sword Slash",damage:35}, ability:{name:"Triforce of Courage", desc:"Block next attack completely."} },
+  { id:10, name:"Ganondorf",    game:"Ocarina of Time",      tier:"Legendary", type:"Dark",      hp:150, art:"", attack:{name:"Warlock Punch",damage:65},       ability:{name:"Triforce of Power",    desc:"Double all damage this turn. Every 4 turns."} },
+  { id:11, name:"Solaire",      game:"Dark Souls",           tier:"Rare",      type:"Fire",      hp:88,  art:"", attack:{name:"Sunlight Spear",damage:40},      ability:{name:"Praise the Sun",       desc:"Restore 25 HP and heal ally by 10."} },
+  { id:12, name:"Gael",         game:"Dark Souls III",       tier:"Shiny",     type:"Dark",      hp:165, art:"", attack:{name:"Cape Slash",damage:78},          ability:{name:"Dark Soul Absorption",  desc:"Drain 20 HP from enemy each attack for 3 turns."} },
+  { id:13, name:"Scorpion",     game:"Mortal Kombat",        tier:"Epic",      type:"Fire",      hp:120, art:"", attack:{name:"Spear",damage:48},               ability:{name:"GET OVER HERE",        desc:"Enemy can't evade your next 2 attacks."} },
+  { id:14, name:"Sub-Zero",     game:"Mortal Kombat",        tier:"Epic",      type:"Water",     hp:118, art:"", attack:{name:"Ice Ball",damage:46},            ability:{name:"Deep Freeze",          desc:"Freeze enemy 2 turns — they deal 0 damage."} },
+  { id:15, name:"Cloud",        game:"FF VII",               tier:"Epic",      type:"Magic",     hp:115, art:"", attack:{name:"Braver",damage:50},              ability:{name:"Limit Break",          desc:"Charge 3 turns. Release for 160 damage."} },
+  { id:16, name:"Sephiroth",    game:"FF VII",               tier:"Shiny",     type:"Dark",      hp:170, art:"", attack:{name:"Octaslash",damage:82},           ability:{name:"One-Winged Angel",     desc:"Immune 1 turn, reflect 30 damage to attacker."} },
+  { id:17, name:"Mario",        game:"Super Mario 64",       tier:"Common",    type:"Fire",      hp:60,  art:"https://upload.wikimedia.org/wikipedia/en/a/a9/MarioNSMBUDeluxe.png", attack:{name:"Jump Stomp",damage:20}, ability:{name:"Super Star", desc:"Invincible for 1 turn once per battle."} },
+  { id:18, name:"Bowser",       game:"Super Mario",          tier:"Legendary", type:"Fire",      hp:160, art:"", attack:{name:"Fire Breath",damage:66},         ability:{name:"Koopa King",           desc:"Shell armour — reduce damage by 25 for 2 turns."} },
+  { id:19, name:"Mewtwo",       game:"Pokémon",              tier:"Legendary", type:"Magic",     hp:145, art:"", attack:{name:"Psystrike",damage:64},           ability:{name:"Pressure",             desc:"Enemy ability cooldowns doubled all battle."} },
+  { id:20, name:"Pikachu",      game:"Pokémon",              tier:"Common",    type:"Lightning", hp:50,  art:"", attack:{name:"Thunderbolt",damage:22},         ability:{name:"Static",               desc:"10% chance to paralyse attacker on hit."} },
+  { id:21, name:"Samus",        game:"Metroid Prime",        tier:"Shiny",     type:"Tech",      hp:160, art:"https://upload.wikimedia.org/wikipedia/en/e/e8/Samus_Aran_Other_M.png", attack:{name:"Plasma Beam",damage:80}, ability:{name:"Varia Suit", desc:"Reduce incoming damage by 20. Absorb energy to heal 10."} },
+  { id:22, name:"Ridley",       game:"Metroid",              tier:"Epic",      type:"Dark",      hp:135, art:"", attack:{name:"Plasma Breath",damage:54},       ability:{name:"Meta Ridley Form",     desc:"Dodge next 2 physical attacks."} },
+  { id:23, name:"Kratos",       game:"God of War",           tier:"Legendary", type:"Fire",      hp:155, art:"", attack:{name:"Leviathan Axe",damage:68},       ability:{name:"Spartan Rage",         desc:"Double damage 2 turns. Can't be stunned."} },
+  { id:24, name:"Atreus",       game:"God of War",           tier:"Rare",      type:"Nature",    hp:80,  art:"", attack:{name:"Shock Arrow",damage:34},         ability:{name:"Spartan Training",     desc:"Wolf deals 20 damage to enemy for 2 turns."} },
+  { id:25, name:"Solid Snake",  game:"Metal Gear Solid",     tier:"Legendary", type:"Stealth",   hp:135, art:"", attack:{name:"CQC Strike",damage:58},          ability:{name:"Codec Call",           desc:"See enemy next move. Counter deals +30."} },
+  { id:26, name:"Raiden",       game:"Metal Gear Rising",    tier:"Epic",      type:"Tech",      hp:120, art:"", attack:{name:"Blade Mode",damage:52},          ability:{name:"Zandatsu",             desc:"Bypass all damage reduction this turn."} },
+  { id:27, name:"Agent 47",     game:"Hitman",               tier:"Legendary", type:"Stealth",   hp:130, art:"https://upload.wikimedia.org/wikipedia/en/8/8c/Hitman_3_cover_art.jpg", attack:{name:"Silent Shot",damage:60}, ability:{name:"Accident Waiting", desc:"Guaranteed crit on first attack."} },
+  { id:28, name:"Diana",        game:"Hitman",               tier:"Rare",      type:"Stealth",   hp:78,  art:"", attack:{name:"Silenced Pistol",damage:33},     ability:{name:"Handler Intel",        desc:"Reveal stats and disable ability for 2 turns."} },
+  { id:29, name:"Jinx",         game:"League of Legends",    tier:"Epic",      type:"Tech",      hp:110, art:"https://ddragon.leagueoflegends.com/cdn/img/champion/splash/Jinx_0.jpg", attack:{name:"Zap!",damage:45}, ability:{name:"Get Excited!", desc:"Each KO adds +15 damage permanently."} },
+  { id:30, name:"Yasuo",        game:"League of Legends",    tier:"Rare",      type:"Nature",    hp:95,  art:"", attack:{name:"Steel Tempest",damage:40},       ability:{name:"Last Breath",          desc:"2x damage if enemy is stunned."} },
+  { id:31, name:"Lara Croft",   game:"Tomb Raider",          tier:"Rare",      type:"Stealth",   hp:85,  art:"", attack:{name:"Headshot",damage:38},            ability:{name:"Survival Instinct",    desc:"Survive one fatal hit with 1 HP."} },
+  { id:32, name:"Lara (Rise)",  game:"Rise of Tomb Raider",  tier:"Epic",      type:"Nature",    hp:108, art:"", attack:{name:"Fire Arrow",damage:47},          ability:{name:"Resourceful",          desc:"Restore 35 HP once when below 40%."} },
+  { id:33, name:"Leon Kennedy",  game:"Resident Evil 4",     tier:"Epic",      type:"Tech",      hp:112, art:"", attack:{name:"Shotgun Blast",damage:49},       ability:{name:"Supplex",              desc:"Stun 1 turn, reduce next attack by 25."} },
+  { id:34, name:"Wesker",       game:"Resident Evil",        tier:"Legendary", type:"Dark",      hp:148, art:"", attack:{name:"Virus Strike",damage:63},        ability:{name:"Uroboros Virus",       desc:"Enemy loses 15 HP each turn for 3 turns."} },
+  { id:35, name:"Geralt",       game:"The Witcher 3",        tier:"Legendary", type:"Magic",     hp:142, art:"", attack:{name:"Silver Sword",damage:61},        ability:{name:"Quen Sign",            desc:"Shield absorbs next 40 damage."} },
+  { id:36, name:"Ciri",         game:"The Witcher 3",        tier:"Epic",      type:"Magic",     hp:118, art:"", attack:{name:"Blink Strike",damage:51},        ability:{name:"Elder Blood",          desc:"Next attack can't be blocked or evaded."} },
+  { id:37, name:"Arthur Morgan",game:"Red Dead 2",           tier:"Legendary", type:"Nature",    hp:138, art:"", attack:{name:"Dead Eye Shot",damage:60},       ability:{name:"Dead Eye",             desc:"Hit enemy 3 times for 20 each in one turn."} },
+  { id:38, name:"John Marston", game:"Red Dead",             tier:"Rare",      type:"Nature",    hp:92,  art:"", attack:{name:"Revolver Shot",damage:37},       ability:{name:"Outlaw's Grit",        desc:"+10 damage per turn survived. Max 3 stacks."} },
+  { id:39, name:"Doom Slayer",  game:"DOOM Eternal",         tier:"Shiny",     type:"Fire",      hp:175, art:"", attack:{name:"Super Shotgun",damage:85},       ability:{name:"Rip and Tear",         desc:"Instantly execute enemy below 25% HP."} },
+  { id:40, name:"Cacodemon",    game:"DOOM",                 tier:"Common",    type:"Dark",      hp:70,  art:"", attack:{name:"Plasma Ball",damage:24},         ability:{name:"Floating Terror",      desc:"50% dodge chance."} },
+  { id:41, name:"V",            game:"Cyberpunk 2077",       tier:"Epic",      type:"Tech",      hp:122, art:"", attack:{name:"Mantis Blade",damage:53},        ability:{name:"Neural Override",      desc:"Disable enemy ability rest of battle."} },
+  { id:42, name:"Silverhand",   game:"Cyberpunk 2077",       tier:"Legendary", type:"Fire",      hp:144, art:"", attack:{name:"Malorian Arm",damage:64},        ability:{name:"Samurai Riff",         desc:"All damage this turn hits twice at 50%."} },
+  { id:43, name:"Ezio",         game:"Assassin's Creed II",  tier:"Epic",      type:"Stealth",   hp:116, art:"", attack:{name:"Hidden Blade",damage:51},        ability:{name:"Eagle Vision",         desc:"Next attack deals +40 damage."} },
+  { id:44, name:"Altaïr",       game:"Assassin's Creed",     tier:"Rare",      type:"Stealth",   hp:88,  art:"", attack:{name:"Sword Strike",damage:36},        ability:{name:"Leap of Faith",        desc:"Untargetable for 1 turn."} },
+  { id:45, name:"Sonic",        game:"Sonic",                tier:"Rare",      type:"Lightning", hp:82,  art:"", attack:{name:"Spin Dash",damage:35},           ability:{name:"Supersonic Speed",     desc:"Always attacks first. Can't be slowed."} },
+  { id:46, name:"Shadow",       game:"Sonic Adventure 2",    tier:"Epic",      type:"Dark",      hp:115, art:"", attack:{name:"Chaos Spear",damage:49},         ability:{name:"Chaos Control",        desc:"Skip enemy's next turn."} },
+  { id:47, name:"Nathan Drake", game:"Uncharted 4",          tier:"Rare",      type:"Stealth",   hp:87,  art:"", attack:{name:"Pistol Shot",damage:34},         ability:{name:"Fortune Hunter",       desc:"Restore 20 HP and +10 damage for 2 turns."} },
+  { id:48, name:"Elena Fisher", game:"Uncharted",            tier:"Common",    type:"Tech",      hp:65,  art:"", attack:{name:"Burst Fire",damage:23},          ability:{name:"Journalist's Eye",     desc:"Reduce enemy defence by 20 permanently."} },
+  { id:49, name:"The Hunter",   game:"Bloodborne",           tier:"Legendary", type:"Dark",      hp:145, art:"", attack:{name:"Saw Cleaver",damage:62},         ability:{name:"Rally Potential",      desc:"Regain 30 HP after taking damage by attacking."} },
+  { id:50, name:"Lady Maria",   game:"Bloodborne",           tier:"Shiny",     type:"Dark",      hp:168, art:"", attack:{name:"Rakuyo Blade",damage:83},        ability:{name:"Blood Surge",          desc:"30 burn damage each turn for 3 turns."} },
+];
+const PACKS = [
+  { id:"standard", name:"Standard Pack",   desc:"5 cards · Balanced rates",        cost:100, currency:"Pixels", color:"#3b82f6", glow:"#3b82f666", icon:"📦", bg:"linear-gradient(160deg,#1e3a8a,#0a0a2a)", rates:{Common:60,Rare:30,Epic:8,Legendary:1.5,Shiny:0.5} },
+  { id:"premium",  name:"Premium Pack",    desc:"5 cards · Boosted Epic+ rates",   cost:50,  currency:"Gems",   color:"#a855f7", glow:"#a855f566", icon:"💜", bg:"linear-gradient(160deg,#3b0764,#0a0a2a)", rates:{Common:30,Rare:35,Epic:25,Legendary:8,Shiny:2} },
+  { id:"spotlight",name:"Spotlight Pack",  desc:"5 cards · Guaranteed Legendary+", cost:150, currency:"Gems",   color:"#f59e0b", glow:"#f59e0b66", icon:"⭐", bg:"linear-gradient(160deg,#78350f,#0a0a2a)", rates:{Common:0,Rare:20,Epic:40,Legendary:30,Shiny:10} },
+  { id:"daily",    name:"Daily Free Pack", desc:"3 cards · Free every 24 hours",   cost:0,   currency:"Free",   color:"#22c55e", glow:"#22c55e66", icon:"🎁", bg:"linear-gradient(160deg,#14532d,#0a0a2a)", rates:{Common:70,Rare:25,Epic:4,Legendary:1,Shiny:0.1} },
+];
+function rollTier(rates){const r=Math.random()*100;let a=0;for(const [t,p] of Object.entries(rates)){a+=p;if(r<a)return t;}return "Common";}
+function rollCards(pack){const n=pack.id==="daily"?3:5;return Array.from({length:n},()=>{const t=rollTier(pack.rates);const pool=ALL_CARDS.filter(c=>c.tier===t);return pool.length?pool[Math.floor(Math.random()*pool.length)]:ALL_CARDS[0];});}
+
+// ── Shared ───────────────────────────────────────────────────────────────────
+function Flash({color}){
+  const [on,setOn]=useState(true);
+  useEffect(()=>{const t=setTimeout(()=>setOn(false),700);return()=>clearTimeout(t);},[]);
+  if(!on)return null;
+  return <div style={{position:"fixed",inset:0,background:color,zIndex:140,pointerEvents:"none",animation:"flashFade 0.7s ease forwards"}}><style>{`@keyframes flashFade{from{opacity:0.7}to{opacity:0}}`}</style></div>;
+}
+function Confetti({color}){
+  const pieces=useRef(Array.from({length:40},(_,i)=>({left:30+Math.random()*40,size:5+Math.random()*10,delay:Math.random()*0.2,col:i%3===0?color:i%3===1?"#fff":color+"bb",shape:Math.random()>0.5?"50%":"2px",tx:(Math.random()-0.5)*400,ty:-(200+Math.random()*300),rot:Math.random()*720}))).current;
+  return(
+    <div style={{position:"fixed",inset:0,pointerEvents:"none",zIndex:150,overflow:"hidden"}}>
+      {pieces.map((p,i)=><div key={i} style={{position:"absolute",bottom:"40%",left:`${p.left}%`,width:p.shape==="50%"?p.size:p.size*1.6,height:p.size,borderRadius:p.shape,background:p.col,animation:`cf${i} 1s ${p.delay}s ease-out forwards`}}/>)}
+      <style>{pieces.map((p,i)=>`@keyframes cf${i}{0%{transform:translate(-50%,0) rotate(0deg);opacity:1}100%{transform:translate(${p.tx}px,${p.ty}px) rotate(${p.rot}deg);opacity:0}}`).join("")}</style>
+    </div>
+  );
+}
+function DetailModal({card,onClose}){
+  const tier=TIER_STYLES[card.tier],type=TYPE_COLORS[card.type]||TYPE_COLORS.Magic;
+  const [pos,setPos]=useState({x:50,y:50}),[tilt,setTilt]=useState({x:0,y:0});
+  return(
+    <div onClick={onClose} style={{position:"fixed",inset:0,background:"#000000dd",zIndex:200,display:"flex",alignItems:"center",justifyContent:"center",backdropFilter:"blur(14px)"}}>
+      <div onClick={e=>e.stopPropagation()}
+        onMouseMove={e=>{const r=e.currentTarget.getBoundingClientRect();setPos({x:((e.clientX-r.left)/r.width)*100,y:((e.clientY-r.top)/r.height)*100});setTilt({x:((e.clientY-r.top)/r.height-0.5)*-20,y:((e.clientX-r.left)/r.width-0.5)*20});}}
+        onMouseLeave={()=>setTilt({x:0,y:0})}
+        style={{width:"min(460px,92vw)",maxHeight:"92vh",borderRadius:28,overflow:"hidden",position:"relative",display:"flex",flexDirection:"column",
+          background:`linear-gradient(160deg,${type.bg}f0,#060612)`,border:`2px solid ${tier.border}`,
+          boxShadow:`0 0 80px ${tier.glow},0 0 30px ${tier.glow},0 30px 100px #000000dd`,
+          transform:`perspective(1200px) rotateX(${tilt.x}deg) rotateY(${tilt.y}deg)`,transition:"transform 0.12s ease"}}>
+        <div style={{position:"absolute",inset:0,zIndex:10,pointerEvents:"none",borderRadius:"inherit",background:`radial-gradient(ellipse 65% 55% at ${pos.x}% ${pos.y}%,rgba(255,255,255,0.15) 0%,transparent 70%)`,mixBlendMode:"screen"}}/>
+        {tier.shine&&<div style={{position:"absolute",inset:0,zIndex:11,pointerEvents:"none",borderRadius:"inherit",background:card.tier==="Shiny"?`radial-gradient(ellipse at ${pos.x}% ${pos.y}%,rgba(255,255,255,0.24) 0%,rgba(244,114,182,0.15) 35%,transparent 70%),linear-gradient(${pos.x*1.8}deg,rgba(255,0,128,0.09),rgba(128,0,255,0.09),rgba(0,200,255,0.09))`:`radial-gradient(ellipse at ${pos.x}% ${pos.y}%,rgba(255,255,255,0.18) 0%,transparent 65%)`,mixBlendMode:"screen"}}/>}
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"20px 22px 8px",position:"relative",zIndex:2,flexShrink:0}}>
+          <div style={{display:"flex",alignItems:"center",gap:10}}><span style={{background:tier.badge,color:"#fff",fontSize:11,fontWeight:800,padding:"4px 12px",borderRadius:20,letterSpacing:1}}>{tier.label}</span><span style={{fontSize:14,color:type.accent}}>{type.icon} {card.type}</span></div>
+          <div style={{display:"flex",alignItems:"center",gap:5}}><span style={{fontSize:13,color:"#9ca3af"}}>HP</span><span style={{fontSize:34,fontWeight:900,color:"#fff",lineHeight:1}}>{card.hp}</span></div>
+        </div>
+        <div style={{padding:"0 22px 12px",position:"relative",zIndex:2,flexShrink:0}}>
+          <div style={{fontSize:30,fontWeight:900,color:"#fff",lineHeight:1.1}}>{card.name}</div>
+          <div style={{fontSize:12,color:"#9ca3af",marginTop:3}}>{card.game}</div>
+        </div>
+        <div style={{margin:"0 16px",borderRadius:18,overflow:"hidden",flex:"1 1 auto",minHeight:180,position:"relative",zIndex:2,border:`1px solid ${type.accent}55`,background:`radial-gradient(ellipse at 50% 30%,${type.accent}33,#00000099)`}}>
+          {card.art?<img src={card.art} alt={card.name} style={{width:"100%",height:"100%",objectFit:"cover",objectPosition:"top center"}} onError={e=>e.target.style.display="none"}/>:<div style={{height:"100%",minHeight:180,display:"flex",alignItems:"center",justifyContent:"center",fontSize:90,opacity:0.5}}>{type.icon}</div>}
+          <div style={{position:"absolute",bottom:0,left:0,right:0,height:50,background:"linear-gradient(transparent,#00000088)"}}/>
+        </div>
+        <div style={{padding:"12px 16px 18px",position:"relative",zIndex:2,flexShrink:0}}>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",background:"#ffffff0d",borderRadius:12,padding:"10px 14px",border:`1px solid ${type.accent}22`,marginBottom:10}}>
+            <div><div style={{fontSize:9,color:"#9ca3af",letterSpacing:1,textTransform:"uppercase",marginBottom:2}}>Basic Attack</div><div style={{fontSize:15,fontWeight:800,color:"#f1f5f9"}}>{card.attack.name}</div></div>
+            <div style={{fontSize:30,fontWeight:900,color:type.accent,lineHeight:1}}>{card.attack.damage}</div>
+          </div>
+          <div style={{background:`${type.accent}14`,borderRadius:12,padding:"10px 14px",border:`1px solid ${type.accent}44`}}>
+            <div style={{fontSize:9,color:type.accent,letterSpacing:1,textTransform:"uppercase",marginBottom:4}}>✦ Unique Ability</div>
+            <div style={{fontSize:14,fontWeight:800,color:"#f1f5f9",marginBottom:4}}>{card.ability.name}</div>
+            <div style={{fontSize:12,color:"#94a3b8",lineHeight:1.6}}>{card.ability.desc}</div>
+          </div>
+        </div>
+        <div style={{textAlign:"center",paddingBottom:12,fontSize:10,color:"#374151",position:"relative",zIndex:2,flexShrink:0}}>Click outside to close</div>
+      </div>
+    </div>
+  );
+}
+
+// ── Deck Slot — drop target ───────────────────────────────────────────────────
+function DeckSlot({card,index,onRemove,onDrop,isDragOver}){
+  const [locked,setLocked]=useState(false);
+  const prevCard=useRef(null);
+
+  // trigger lock animation when a card is newly placed
+  useEffect(()=>{
+    if(card&&card!==prevCard.current){setLocked(true);const t=setTimeout(()=>setLocked(false),500);prevCard.current=card;return()=>clearTimeout(t);}
+    if(!card)prevCard.current=null;
+  },[card]);
+
+  const tier=card?TIER_STYLES[card.tier]:null;
+  const type=card?(TYPE_COLORS[card.type]||TYPE_COLORS.Magic):null;
+
+  return(
+    <div style={{width:88,height:120,borderRadius:12,flexShrink:0,position:"relative",
+      transition:"transform 0.15s, box-shadow 0.15s",
+      transform:isDragOver?"scale(1.12)":locked?"scale(1.08)":"scale(1)",
+      boxShadow:isDragOver?"0 0 24px #f472b6aa":locked&&tier?`0 0 28px ${tier.glow}`:undefined}}>
+      {card?(
+        <div style={{width:"100%",height:"100%",borderRadius:12,overflow:"hidden",position:"relative",
+          background:`linear-gradient(160deg,${type.bg},#0a0a1a)`,
+          border:`2px solid ${locked?"#fff":tier.border}`,
+          boxShadow:locked?`0 0 30px ${tier.glow},0 0 60px ${tier.glow}88`:`0 0 12px ${tier.glow}`,
+          transition:"border 0.3s, box-shadow 0.3s",
+          animation:locked?"lockedPulse 0.4s ease":"none"}}>
+          {/* Lock flash overlay */}
+          {locked&&<div style={{position:"absolute",inset:0,background:"#ffffff22",zIndex:5,borderRadius:12,animation:"lockFlash 0.4s ease forwards"}}/>}
+          {/* Card art */}
+          <div style={{height:74,display:"flex",alignItems:"center",justifyContent:"center",overflow:"hidden"}}>
+            {card.art?<img src={card.art} alt={card.name} style={{width:"100%",height:"100%",objectFit:"cover",objectPosition:"top"}} onError={e=>e.target.style.display="none"}/>:<span style={{fontSize:28}}>{type.icon}</span>}
+          </div>
+          <div style={{padding:"3px 6px 4px",background:"#00000077"}}>
+            <div style={{fontSize:9,fontWeight:800,color:"#fff",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{card.name}</div>
+            <div style={{fontSize:7,color:tier.border,marginTop:1,fontWeight:700}}>{card.tier}</div>
+          </div>
+          {/* Remove X */}
+          <div onClick={e=>{e.stopPropagation();onRemove();}}
+            style={{position:"absolute",top:3,right:3,width:16,height:16,borderRadius:"50%",background:"#dc2626cc",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",fontSize:9,color:"#fff",fontWeight:900,zIndex:6,opacity:0,transition:"opacity 0.15s"}}
+            onMouseOver={e=>e.currentTarget.style.opacity=1} onMouseOut={e=>e.currentTarget.style.opacity=0}>✕</div>
+        </div>
+      ):(
+        <div style={{width:"100%",height:"100%",borderRadius:12,border:isDragOver?"2px solid #f472b6":"2px dashed #ffffff22",
+          background:isDragOver?"#f472b611":"#ffffff05",
+          display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:4,
+          transition:"all 0.15s"}}>
+          <div style={{fontSize:22,opacity:isDragOver?0.9:0.25,color:isDragOver?"#f472b6":"#fff",transition:"all 0.15s"}}>+</div>
+          <div style={{fontSize:7,color:isDragOver?"#f472b6":"#374151",letterSpacing:1,fontWeight:700}}>SLOT {index+1}</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Draggable card in the grid ────────────────────────────────────────────────
+function GridCard({card,inDeck,onDragStart,onDragEnd,onClick}){
+  const [dragging,setDragging]=useState(false);
+  const [hov,setHov]=useState(false);
+  const tier=TIER_STYLES[card.tier],type=TYPE_COLORS[card.type]||TYPE_COLORS.Magic;
+
+  const handleDragStart=e=>{
+    setDragging(true);
+    e.dataTransfer.effectAllowed="move";
+    e.dataTransfer.setData("cardId",String(card.id));
+    onDragStart(card);
+    // Custom drag image
+    const ghost=document.createElement("div");
+    ghost.style.cssText=`width:90px;height:50px;background:${type.accent}33;border:2px solid ${tier.border};border-radius:8px;display:flex;align-items:center;justify-content:center;color:white;font-size:11px;font-weight:800;padding:4px 8px;font-family:system-ui;`;
+    ghost.textContent=card.name;
+    document.body.appendChild(ghost);
+    e.dataTransfer.setDragImage(ghost,45,25);
+    setTimeout(()=>document.body.removeChild(ghost),0);
+  };
+  const handleDragEnd=()=>{setDragging(false);onDragEnd();};
+
+  return(
+    <div draggable onDragStart={handleDragStart} onDragEnd={handleDragEnd}
+      onMouseEnter={()=>setHov(true)} onMouseLeave={()=>setHov(false)}
+      onClick={onClick}
+      style={{width:130,borderRadius:14,overflow:"hidden",cursor:dragging?"grabbing":"grab",position:"relative",
+        background:`linear-gradient(160deg,${type.bg}ee,#0a0a1a)`,
+        border:`2px solid ${inDeck?tier.border:hov?tier.border+"99":tier.border+"44"}`,
+        boxShadow:inDeck?`0 0 16px ${tier.glow}`:hov?`0 0 10px ${tier.glow}44`:"none",
+        opacity:dragging?0.4:1,
+        transform:inDeck?"translateY(-3px)":hov?"translateY(-2px)":"translateY(0)",
+        transition:"all 0.18s ease",
+        userSelect:"none"}}>
+
+      {/* In-deck checkmark */}
+      {inDeck&&<div style={{position:"absolute",top:6,right:6,zIndex:4,background:"#22c55e",borderRadius:"50%",width:18,height:18,display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:900,color:"#fff",boxShadow:"0 0 8px #22c55e88"}}>✓</div>}
+
+      <div style={{position:"absolute",top:6,left:6,zIndex:3,background:tier.badge,color:"#fff",fontSize:7,fontWeight:800,padding:"2px 6px",borderRadius:8,letterSpacing:0.5}}>{tier.label}</div>
+
+      {/* Art */}
+      <div style={{height:100,background:`radial-gradient(ellipse at 50% 40%,${type.accent}22,transparent)`,display:"flex",alignItems:"center",justifyContent:"center",overflow:"hidden"}}>
+        {card.art?<img src={card.art} alt={card.name} style={{width:"100%",height:"100%",objectFit:"cover",objectPosition:"top"}} onError={e=>e.target.style.display="none"}/>:<span style={{fontSize:38}}>{type.icon}</span>}
+      </div>
+
+      {/* Info */}
+      <div style={{padding:"6px 8px 8px",background:"#00000066"}}>
+        <div style={{fontSize:11,fontWeight:800,color:"#f1f5f9",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{card.name}</div>
+        <div style={{fontSize:9,color:"#6b7280",marginTop:1,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{card.game}</div>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginTop:5}}>
+          <span style={{fontSize:9,color:"#9ca3af"}}>HP <b style={{color:"#fff"}}>{card.hp}</b></span>
+          <span style={{fontSize:9,color:type.accent,fontWeight:700}}>{card.attack.damage} dmg</span>
+        </div>
+        <div style={{marginTop:4,fontSize:8,color:type.accent,display:"flex",alignItems:"center",gap:3}}><span>{type.icon}</span><span>{card.type}</span></div>
+      </div>
+
+      {/* Drag hint */}
+      {hov&&!inDeck&&<div style={{position:"absolute",bottom:0,left:0,right:0,background:"#f472b622",padding:"3px",textAlign:"center",fontSize:8,color:"#f472b6",fontWeight:700,letterSpacing:1}}>DRAG TO SLOT</div>}
+    </div>
+  );
+}
+
+// ── Deck Builder ──────────────────────────────────────────────────────────────
+function DeckBuilderScreen({collection,deck,onSaveDeck,onNavigate}){
+  const [localDeck,setLocalDeck]=useState(()=>{ const d=Array(5).fill(null); deck.forEach((c,i)=>{if(i<5)d[i]=c;}); return d; });
+  const [filter,setFilter]=useState("All");
+  const [dragOver,setDragOver]=useState(null); // slot index
+  const [draggingCard,setDraggingCard]=useState(null);
+  const [inspecting,setInspecting]=useState(null);
+  const [saved,setSaved]=useState(false);
+  const FILTERS=["All","Common","Rare","Epic","Legendary","Shiny"];
+  const pool=collection.length>0?collection:ALL_CARDS;
+  const filtered=pool.filter(c=>filter==="All"||c.tier===filter);
+  const deckIds=new Set(localDeck.filter(Boolean).map(c=>c.id));
+  const filled=localDeck.filter(Boolean).length;
+  const full=filled===5;
+
+  const handleDrop=(e,slotIdx)=>{
+    e.preventDefault();
+    setDragOver(null);
+    if(!draggingCard)return;
+    // if card already in deck, remove from old slot
+    setLocalDeck(prev=>{
+      const d=[...prev];
+      const existIdx=d.findIndex(c=>c&&c.id===draggingCard.id);
+      if(existIdx!==-1)d[existIdx]=null;
+      // if slot occupied, swap or just replace
+      d[slotIdx]=draggingCard;
+      return d;
+    });
+    setDraggingCard(null);
+  };
+
+  const remove=i=>setLocalDeck(d=>{const c=[...d];c[i]=null;return c;});
+
+  const save=()=>{
+    if(!full)return;
+    onSaveDeck(localDeck.filter(Boolean));
+    setSaved(true);
+    setTimeout(()=>{setSaved(false);onNavigate("battle");},1200);
+  };
+
+  const deckCards=localDeck.filter(Boolean);
+  const totalHp=deckCards.reduce((a,c)=>a+c.hp,0);
+  const avgDmg=deckCards.length?Math.round(deckCards.reduce((a,c)=>a+c.attack.damage,0)/deckCards.length):0;
+  const typeCounts=deckCards.reduce((a,c)=>{a[c.type]=(a[c.type]||0)+1;return a;},{});
+
+  return(
+    <div style={{height:"100vh",background:"radial-gradient(ellipse at 30% 10%,#1e0840,#0a0a1a)",fontFamily:"'Segoe UI',system-ui,sans-serif",color:"#fff",display:"flex",flexDirection:"column",overflow:"hidden"}}>
+
+      {/* ── Fixed header ── */}
+      <div style={{flexShrink:0,padding:"44px 20px 0"}}>
+        <div style={{fontSize:26,fontWeight:900,letterSpacing:2}}>Deck<span style={{color:"#f472b6"}}> Builder</span></div>
+        <div style={{fontSize:11,color:"#6b7280",letterSpacing:2,marginTop:2,marginBottom:16}}>DRAG CARDS INTO THE 5 SLOTS</div>
+
+        {/* Slots row */}
+        <div style={{display:"flex",gap:10,justifyContent:"center",marginBottom:14,padding:"4px 0"}}>
+          {localDeck.map((card,i)=>(
+            <DeckSlot key={i} card={card} index={i} onRemove={()=>remove(i)}
+              isDragOver={dragOver===i}
+              onDrop={e=>handleDrop(e,i)}/>
+          ))}
+        </div>
+
+        {/* Drag-drop wiring on slots */}
+        <div style={{display:"flex",gap:10,justifyContent:"center",position:"relative",marginTop:-134,marginBottom:14,height:134}}>
+          {localDeck.map((_,i)=>(
+            <div key={i} style={{width:88,height:120,borderRadius:12,zIndex:10}}
+              onDragOver={e=>{e.preventDefault();setDragOver(i);}}
+              onDragLeave={()=>setDragOver(null)}
+              onDrop={e=>handleDrop(e,i)}/>
+          ))}
+        </div>
+
+        {/* Stats */}
+        {deckCards.length>0&&(
+          <div style={{display:"flex",gap:8,marginBottom:10}}>
+            <div style={{flex:1,background:"#ffffff08",borderRadius:10,padding:"7px 8px",textAlign:"center",border:"1px solid #ffffff10"}}>
+              <div style={{fontSize:16,fontWeight:900,color:"#ef4444"}}>❤️ {totalHp}</div>
+              <div style={{fontSize:8,color:"#6b7280",letterSpacing:1,marginTop:1}}>TOTAL HP</div>
+            </div>
+            <div style={{flex:1,background:"#ffffff08",borderRadius:10,padding:"7px 8px",textAlign:"center",border:"1px solid #ffffff10"}}>
+              <div style={{fontSize:16,fontWeight:900,color:"#f59e0b"}}>⚔️ {avgDmg}</div>
+              <div style={{fontSize:8,color:"#6b7280",letterSpacing:1,marginTop:1}}>AVG DMG</div>
+            </div>
+            <div style={{flex:1,background:"#ffffff08",borderRadius:10,padding:"7px 8px",textAlign:"center",border:"1px solid #ffffff10"}}>
+              <div style={{fontSize:16,fontWeight:900,color:"#a855f7"}}>{filled}/5</div>
+              <div style={{fontSize:8,color:"#6b7280",letterSpacing:1,marginTop:1}}>FILLED</div>
+            </div>
+          </div>
+        )}
+
+        {/* Type pills */}
+        {deckCards.length>0&&(
+          <div style={{display:"flex",gap:5,flexWrap:"wrap",marginBottom:10}}>
+            {Object.entries(typeCounts).map(([t,n])=>{const tc=TYPE_COLORS[t]||TYPE_COLORS.Magic;return <span key={t} style={{fontSize:9,color:tc.accent,background:tc.accent+"18",border:`1px solid ${tc.accent}33`,borderRadius:20,padding:"2px 8px",fontWeight:700}}>{tc.icon} {t} ×{n}</span>;})}
+          </div>
+        )}
+
+        {/* Save */}
+        <button onClick={save} disabled={!full}
+          style={{width:"100%",background:full?(saved?"#22c55e":"linear-gradient(135deg,#f472b6,#a855f7)"):"#ffffff0d",border:full?"none":"1px solid #ffffff10",borderRadius:12,padding:"11px",color:full?"#fff":"#374151",fontSize:13,fontWeight:900,cursor:full?"pointer":"default",letterSpacing:1,boxShadow:full?"0 0 20px #f472b644":"none",transition:"all 0.3s",marginBottom:12}}>
+          {saved?"✅ Saved! Going to Battle...":full?"✦ Save Deck & Battle →":`Drag ${5-filled} more card${5-filled!==1?"s":""} into slots`}
+        </button>
+
+        {/* Filter tabs */}
+        <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:10}}>
+          {FILTERS.map(f=>{const active=filter===f;const t=TIER_STYLES[f];return(<button key={f} onClick={()=>setFilter(f)} style={{padding:"4px 11px",borderRadius:20,border:active?`1px solid ${t?t.border:"#f472b6"}`:"1px solid #ffffff15",background:active?(t?t.border+"22":"#f472b622"):"transparent",color:active?(t?t.border:"#f472b6"):"#6b7280",fontSize:10,fontWeight:700,cursor:"pointer"}}>{f}</button>);})}
+        </div>
+      </div>
+
+      {/* ── Scrollable card grid ── */}
+      <div style={{flex:1,overflowY:"auto",padding:"4px 20px 100px"}}>
+        {collection.length===0&&(
+          <div style={{background:"#f59e0b11",borderRadius:10,padding:"8px 12px",border:"1px solid #f59e0b33",display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}}>
+            <div style={{fontSize:11,color:"#f59e0b"}}>⚠️ No cards yet — showing all cards as a preview</div>
+            <button onClick={()=>onNavigate("packs")} style={{background:"#f59e0b",border:"none",borderRadius:8,padding:"4px 9px",color:"#000",fontSize:10,fontWeight:800,cursor:"pointer",flexShrink:0,marginLeft:8}}>Open Packs</button>
+          </div>
+        )}
+        <div style={{display:"flex",flexWrap:"wrap",gap:12}}>
+          {filtered.map(card=>(
+            <GridCard key={card.id} card={card} inDeck={deckIds.has(card.id)}
+              onDragStart={c=>setDraggingCard(c)}
+              onDragEnd={()=>{setDraggingCard(null);setDragOver(null);}}
+              onClick={()=>setInspecting(card)}/>
+          ))}
+        </div>
+      </div>
+
+      {inspecting&&<DetailModal card={inspecting} onClose={()=>setInspecting(null)}/>}
+      <style>{`@keyframes lockedPulse{0%{transform:scale(1)}40%{transform:scale(1.1)}70%{transform:scale(0.96)}100%{transform:scale(1)}}@keyframes lockFlash{0%{opacity:0.6}100%{opacity:0}}`}</style>
+    </div>
+  );
+}
+
+// ── RevealCard ────────────────────────────────────────────────────────────────
+function RevealCard({card,index,spawned,isRevealed,packColor,onClick}){
+  const [hov,setHov]=useState(false);
+  const tier=TIER_STYLES[card.tier],type=TYPE_COLORS[card.type]||TYPE_COLORS.Magic;
+  return(
+    <div onClick={onClick} onMouseEnter={()=>setHov(true)} onMouseLeave={()=>setHov(false)}
+      style={{width:210,height:300,cursor:"pointer",perspective:900,flexShrink:0,
+        opacity:spawned?1:0,transform:spawned?"translateY(0) scale(1)":"translateY(-120px) scale(0.4)",
+        transition:`opacity 0.5s ${index*0.13}s ease,transform 0.65s ${index*0.13}s cubic-bezier(.34,1.56,.64,1)`}}>
+      <div style={{width:"100%",height:"100%",position:"relative",transformStyle:"preserve-3d",
+        transform:isRevealed?"rotateY(180deg)":"rotateY(0deg)"+(hov?" rotateX(-3deg) rotateY(5deg)":""),
+        transition:"transform 0.65s cubic-bezier(.4,0,.2,1)"}}>
+        <div style={{position:"absolute",inset:0,backfaceVisibility:"hidden",WebkitBackfaceVisibility:"hidden",borderRadius:18,overflow:"hidden",background:"linear-gradient(135deg,#160430,#0d0d2a)",border:`2px solid ${tier.border}`,boxShadow:hov?`0 0 36px ${tier.glow},0 0 70px ${tier.glow}55`:`0 0 18px ${tier.glow}55`}}>
+          <div style={{position:"absolute",inset:0,overflow:"hidden",borderRadius:18}}>
+            <div style={{position:"absolute",width:"200%",height:"200%",top:"-50%",left:"-50%",background:`conic-gradient(from 0deg,transparent 0deg,${tier.border}33 40deg,transparent 80deg)`,animation:"spinShine 3s linear infinite"}}/>
+          </div>
+          <div style={{position:"absolute",inset:10,borderRadius:14,border:`1px solid ${tier.border}33`}}/>
+          <div style={{position:"absolute",inset:0,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:12}}>
+            <div style={{fontSize:56,filter:`drop-shadow(0 0 16px ${tier.border})`}}>🎮</div>
+            <div style={{fontSize:10,color:tier.border,fontWeight:900,letterSpacing:3}}>{tier.label}</div>
+            {hov&&<div style={{fontSize:10,color:"#fff",fontWeight:700,opacity:0.85,marginTop:6,letterSpacing:2}}>TAP TO REVEAL</div>}
+          </div>
+          {[0,1,2,3].map(c=>(<div key={c} style={{position:"absolute",top:c<2?10:"auto",bottom:c>=2?10:"auto",left:c%2===0?10:"auto",right:c%2===1?10:"auto",width:10,height:10,borderRadius:"50%",background:tier.border,boxShadow:`0 0 8px ${tier.border}`,opacity:0.9}}/>))}
+        </div>
+        <div style={{position:"absolute",inset:0,backfaceVisibility:"hidden",WebkitBackfaceVisibility:"hidden",transform:"rotateY(180deg)",borderRadius:18,overflow:"hidden",background:`linear-gradient(160deg,${type.bg}ee,#0a0a1a)`,border:`2px solid ${tier.border}`,boxShadow:`0 0 28px ${tier.glow}`}}>
+          <div style={{position:"absolute",top:8,left:8,zIndex:3,background:tier.badge,color:"#fff",fontSize:8,fontWeight:800,padding:"3px 8px",borderRadius:10}}>{tier.label}</div>
+          <div style={{position:"absolute",top:8,right:8,zIndex:3,background:"#00000066",borderRadius:7,padding:"2px 7px",fontSize:13,fontWeight:900,color:"#fff"}}>{card.hp}</div>
+          <div style={{height:168,background:`radial-gradient(ellipse at 50% 40%,${type.accent}22,transparent)`,display:"flex",alignItems:"center",justifyContent:"center",overflow:"hidden"}}>
+            {card.art?<img src={card.art} alt={card.name} style={{width:"100%",height:"100%",objectFit:"cover",objectPosition:"top"}} onError={e=>e.target.style.display="none"}/>:<span style={{fontSize:66}}>{type.icon}</span>}
+          </div>
+          <div style={{padding:"8px 12px 10px",background:"#00000055"}}>
+            <div style={{fontSize:15,fontWeight:800,color:"#f1f5f9",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{card.name}</div>
+            <div style={{fontSize:10,color:"#6b7280",marginTop:1}}>{card.game}</div>
+            <div style={{display:"flex",justifyContent:"space-between",marginTop:7}}>
+              <span style={{fontSize:11,color:"#9ca3af"}}>HP <b style={{color:"#fff"}}>{card.hp}</b></span>
+              <span style={{fontSize:11,color:type.accent,fontWeight:700}}>{card.attack.damage} dmg</span>
+            </div>
+            <div style={{marginTop:6,fontSize:10,color:packColor,fontWeight:700,textAlign:"center"}}>🔍 Tap to inspect</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Nav ───────────────────────────────────────────────────────────────────────
+const NAV_ITEMS=[{id:"home",label:"Home",icon:"🏠"},{id:"collection",label:"Collection",icon:"📚"},{id:"packs",label:"Packs",icon:"🎴"},{id:"deck",label:"Deck",icon:"⚔️"},{id:"battle",label:"Battle",icon:"🏆"}];
+function BottomNav({active,onChange}){
+  return(
+    <div style={{position:"fixed",bottom:0,left:0,right:0,zIndex:90,background:"#0a0a1aee",backdropFilter:"blur(16px)",borderTop:"1px solid #ffffff12",display:"flex",justifyContent:"space-around",padding:"8px 0 10px"}}>
+      {NAV_ITEMS.map(n=>{const isActive=active===n.id;return(
+        <div key={n.id} onClick={()=>onChange(n.id)} style={{display:"flex",flexDirection:"column",alignItems:"center",gap:3,cursor:"pointer",padding:"4px 12px",borderRadius:12,background:isActive?"#f472b615":"transparent",transition:"all 0.15s"}}>
+          <span style={{fontSize:20,filter:isActive?"drop-shadow(0 0 8px #f472b6)":"none"}}>{n.icon}</span>
+          <span style={{fontSize:9,fontWeight:700,letterSpacing:0.5,color:isActive?"#f472b6":"#4b5563"}}>{n.label.toUpperCase()}</span>
+          {isActive&&<div style={{width:16,height:2,borderRadius:2,background:"#f472b6"}}/>}
+        </div>
+      );})}
+    </div>
+  );
+}
+
+// ── Home ──────────────────────────────────────────────────────────────────────
+function HomeScreen({collection,deck,pixels,gems,dailyClaimed,onClaimDaily,onNavigate}){
+  const tierCounts=Object.keys(TIER_STYLES).reduce((a,t)=>{a[t]=collection.filter(c=>c.tier===t).length;return a;},{});
+  const recentCards=collection.slice(-4).reverse();
+  return(
+    <div style={{minHeight:"100vh",paddingBottom:80,background:"radial-gradient(ellipse at 30% 10%,#1e0840,#0a0a1a)",fontFamily:"'Segoe UI',system-ui,sans-serif",overflowY:"auto"}}>
+      <div style={{padding:"48px 24px 20px",position:"relative",overflow:"hidden"}}>
+        <div style={{position:"absolute",width:400,height:400,borderRadius:"50%",background:"#f472b60d",filter:"blur(80px)",top:-100,right:-100,pointerEvents:"none"}}/>
+        <div style={{fontSize:13,color:"#6b7280",letterSpacing:3,marginBottom:6}}>WELCOME BACK</div>
+        <div style={{fontSize:34,fontWeight:900,color:"#fff",lineHeight:1.1}}>Fat Video Game<span style={{color:"#f472b6"}}> Pulls</span></div>
+        <div style={{fontSize:13,color:"#6b7280",marginTop:6}}>{collection.length} cards · {deck.length>0?"Deck ready ✅":"No deck yet"}</div>
+      </div>
+      <div style={{margin:"0 20px 20px",background:"#ffffff08",borderRadius:16,padding:"14px 20px",border:"1px solid #ffffff10",display:"flex",justifyContent:"space-around"}}>
+        <div style={{textAlign:"center"}}><div style={{fontSize:20,fontWeight:900,color:"#60a5fa"}}>🟦 {pixels.toLocaleString()}</div><div style={{fontSize:10,color:"#4b5563",marginTop:2}}>PIXELS</div></div>
+        <div style={{width:1,background:"#ffffff10"}}/>
+        <div style={{textAlign:"center"}}><div style={{fontSize:20,fontWeight:900,color:"#c084fc"}}>💎 {gems}</div><div style={{fontSize:10,color:"#4b5563",marginTop:2}}>GEMS</div></div>
+      </div>
+      <div style={{margin:"0 20px 20px",background:dailyClaimed?"#ffffff06":"linear-gradient(135deg,#14532d,#0a2010)",borderRadius:16,padding:"16px 20px",border:`1px solid ${dailyClaimed?"#ffffff10":"#22c55e44"}`,display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+        <div><div style={{fontSize:13,fontWeight:800,color:dailyClaimed?"#4b5563":"#fff"}}>🎁 Daily Free Pack</div><div style={{fontSize:11,color:dailyClaimed?"#374151":"#86efac",marginTop:2}}>{dailyClaimed?"Come back tomorrow!":"3 free cards waiting"}</div></div>
+        <button onClick={()=>!dailyClaimed&&onClaimDaily()} style={{background:dailyClaimed?"#1f2937":"#22c55e",border:"none",borderRadius:10,padding:"9px 16px",color:dailyClaimed?"#374151":"#fff",fontSize:12,fontWeight:800,cursor:dailyClaimed?"default":"pointer"}}>{dailyClaimed?"Claimed ✓":"Claim Now"}</button>
+      </div>
+      <div style={{margin:"0 20px 20px"}}>
+        <div style={{fontSize:11,color:"#6b7280",letterSpacing:2,marginBottom:10}}>YOUR COLLECTION</div>
+        <div style={{display:"flex",gap:8}}>
+          {Object.entries(TIER_STYLES).map(([name,t])=>(<div key={name} onClick={()=>onNavigate("collection")} style={{flex:1,background:"#ffffff08",borderRadius:10,padding:"8px 4px",textAlign:"center",border:`1px solid ${t.border}33`,cursor:"pointer"}}><div style={{fontSize:15,fontWeight:900,color:t.border}}>{tierCounts[name]||0}</div><div style={{fontSize:7,color:"#4b5563",marginTop:1}}>{name.slice(0,3).toUpperCase()}</div></div>))}
+        </div>
+      </div>
+      {recentCards.length>0&&(<div style={{margin:"0 20px 20px"}}><div style={{fontSize:11,color:"#6b7280",letterSpacing:2,marginBottom:10}}>RECENTLY PULLED</div><div style={{display:"flex",gap:10}}>{recentCards.map((card,i)=>{const tier=TIER_STYLES[card.tier],type=TYPE_COLORS[card.type]||TYPE_COLORS.Magic;return(<div key={i} style={{flex:1,borderRadius:10,overflow:"hidden",background:`linear-gradient(160deg,${type.bg}dd,#0a0a1a)`,border:`1px solid ${tier.border}55`}}><div style={{height:52,display:"flex",alignItems:"center",justifyContent:"center",background:`radial-gradient(ellipse at 50% 50%,${type.accent}22,transparent)`}}>{card.art?<img src={card.art} alt={card.name} style={{width:"100%",height:"100%",objectFit:"cover",objectPosition:"top"}} onError={e=>e.target.style.display="none"}/>:<span style={{fontSize:22}}>{type.icon}</span>}</div><div style={{padding:"4px 5px 5px"}}><div style={{fontSize:8,fontWeight:800,color:"#f1f5f9",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{card.name}</div><div style={{fontSize:6,color:tier.border,fontWeight:700,marginTop:1}}>{card.tier}</div></div></div>);})}</div></div>)}
+      <div style={{margin:"0 20px",display:"flex",gap:10}}>
+        <button onClick={()=>onNavigate("packs")} style={{flex:1,background:"linear-gradient(135deg,#f472b6,#a855f7)",border:"none",borderRadius:12,padding:"13px",color:"#fff",fontSize:13,fontWeight:800,cursor:"pointer",boxShadow:"0 0 20px #f472b644"}}>🎴 Open Packs</button>
+        <button onClick={()=>onNavigate("deck")} style={{flex:1,background:"#ffffff0d",border:"1px solid #ffffff15",borderRadius:12,padding:"13px",color:"#fff",fontSize:13,fontWeight:800,cursor:"pointer"}}>⚔️ {deck.length>0?"Edit Deck":"Build Deck"}</button>
+      </div>
+    </div>
+  );
+}
+
+// ── Collection ────────────────────────────────────────────────────────────────
+function CollectionScreen({collection}){
+  const [filter,setFilter]=useState("All");
+  const [search,setSearch]=useState("");
+  const [inspecting,setInspecting]=useState(null);
+  const FILTERS=["All","Common","Rare","Epic","Legendary","Shiny"];
+  const filtered=collection.filter(c=>(filter==="All"||c.tier===filter)&&(c.name.toLowerCase().includes(search.toLowerCase())||c.game.toLowerCase().includes(search.toLowerCase())));
+  const counts=FILTERS.reduce((a,f)=>{a[f]=f==="All"?collection.length:collection.filter(c=>c.tier===f).length;return a;},{});
+  return(
+    <div style={{minHeight:"100vh",paddingBottom:80,background:"radial-gradient(ellipse at 20% 10%,#1a0533,#0a0a1a)",fontFamily:"'Segoe UI',system-ui,sans-serif",color:"#fff",overflowY:"auto"}}>
+      <div style={{padding:"48px 24px 0",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+        <div style={{fontSize:24,fontWeight:900}}>My<span style={{color:"#f472b6"}}> Collection</span></div>
+        <div style={{textAlign:"right"}}><div style={{fontSize:26,fontWeight:900,color:"#f472b6"}}>{collection.length}</div><div style={{fontSize:10,color:"#6b7280"}}>TOTAL</div></div>
+      </div>
+      <div style={{padding:"12px 24px 0"}}><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="🔍  Search..." style={{width:"100%",background:"#ffffff0d",border:"1px solid #ffffff15",borderRadius:10,padding:"10px 14px",color:"#fff",fontSize:13,outline:"none",boxSizing:"border-box",fontFamily:"inherit"}} onFocus={e=>e.target.style.border="1px solid #f472b655"} onBlur={e=>e.target.style.border="1px solid #ffffff15"}/></div>
+      <div style={{padding:"10px 24px 0",display:"flex",gap:7,flexWrap:"wrap"}}>{FILTERS.map(f=>{const active=filter===f;const t=TIER_STYLES[f];return(<button key={f} onClick={()=>setFilter(f)} style={{padding:"5px 12px",borderRadius:20,border:active?`1px solid ${t?t.border:"#f472b6"}`:"1px solid #ffffff15",background:active?(t?t.border+"22":"#f472b622"):"transparent",color:active?(t?t.border:"#f472b6"):"#6b7280",fontSize:10,fontWeight:700,cursor:"pointer"}}>{f} ({counts[f]})</button>);})}</div>
+      <div style={{padding:"8px 24px 0",display:"flex",gap:8}}>{Object.entries(TIER_STYLES).map(([name,t])=>(<div key={name} style={{flex:1,background:"#ffffff08",borderRadius:8,padding:"7px 4px",textAlign:"center",border:`1px solid ${t.border}33`}}><div style={{fontSize:13,fontWeight:900,color:t.border}}>{collection.filter(c=>c.tier===name).length}</div><div style={{fontSize:7,color:"#4b5563",marginTop:1}}>{name.slice(0,3).toUpperCase()}</div></div>))}</div>
+      {collection.length===0?(<div style={{textAlign:"center",padding:"60px 20px",color:"#4b5563"}}><div style={{fontSize:48,marginBottom:12}}>📭</div><div style={{fontSize:15,fontWeight:700,marginBottom:6}}>No cards yet</div><div style={{fontSize:12}}>Open some packs!</div></div>):(
+        <div style={{padding:"14px 24px",display:"flex",flexWrap:"wrap",gap:12}}>
+          {filtered.length===0?<div style={{color:"#4b5563",fontSize:13,padding:"30px 0",width:"100%",textAlign:"center"}}>No cards found.</div>
+            :filtered.map((card,i)=>{
+              const tier=TIER_STYLES[card.tier],type=TYPE_COLORS[card.type]||TYPE_COLORS.Magic;
+              return(
+                <div key={i} onClick={()=>setInspecting(card)} style={{width:110,borderRadius:12,overflow:"hidden",cursor:"pointer",background:`linear-gradient(160deg,${type.bg}ee,#0a0a1a)`,border:`2px solid ${tier.border}55`,boxShadow:`0 0 6px ${tier.glow}44`,transition:"all 0.2s"}}>
+                  <div style={{position:"relative"}}><div style={{position:"absolute",top:5,left:5,zIndex:3,background:tier.badge,color:"#fff",fontSize:7,fontWeight:800,padding:"2px 5px",borderRadius:8}}>{tier.label}</div></div>
+                  <div style={{height:88,background:`radial-gradient(ellipse at 50% 40%,${type.accent}22,transparent)`,display:"flex",alignItems:"center",justifyContent:"center",overflow:"hidden"}}>
+                    {card.art?<img src={card.art} alt={card.name} style={{width:"100%",height:"100%",objectFit:"cover",objectPosition:"top"}} onError={e=>e.target.style.display="none"}/>:<span style={{fontSize:34}}>{type.icon}</span>}
+                  </div>
+                  <div style={{padding:"5px 7px 7px",background:"#00000055"}}>
+                    <div style={{fontSize:10,fontWeight:800,color:"#f1f5f9",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{card.name}</div>
+                    <div style={{fontSize:8,color:"#6b7280",marginTop:1}}>{card.game}</div>
+                  </div>
+                </div>
+              );
+            })}
+        </div>
+      )}
+      {inspecting&&<DetailModal card={inspecting} onClose={()=>setInspecting(null)}/>}
+    </div>
+  );
+}
+
+// ── Pack Select ───────────────────────────────────────────────────────────────
+function PackSelectScreen({onOpen}){
+  const [hov,setHov]=useState(null);
+  return(
+    <div style={{minHeight:"100vh",paddingBottom:80,background:"radial-gradient(ellipse at 30% 20%,#1e0840,#0a0a1a)",display:"flex",flexDirection:"column",alignItems:"center",padding:"48px 24px 80px",fontFamily:"'Segoe UI',system-ui,sans-serif",overflowY:"auto"}}>
+      <div style={{marginBottom:24,textAlign:"center"}}><div style={{fontSize:28,fontWeight:900,color:"#fff",letterSpacing:2}}>Open<span style={{color:"#f472b6"}}> Packs</span></div><div style={{fontSize:11,color:"#6b7280",letterSpacing:3,marginTop:4}}>CHOOSE YOUR PACK</div></div>
+      <div style={{display:"flex",flexWrap:"wrap",gap:24,justifyContent:"center",maxWidth:900,width:"100%"}}>
+        {PACKS.map(p=>(
+          <div key={p.id} onMouseEnter={()=>setHov(p.id)} onMouseLeave={()=>setHov(null)} onClick={()=>onOpen(p)}
+            style={{width:200,borderRadius:24,overflow:"hidden",cursor:"pointer",position:"relative",background:`linear-gradient(160deg,${p.color}28,#0d0d1f)`,border:`2px solid ${hov===p.id?p.color:p.color+"55"}`,boxShadow:hov===p.id?`0 0 50px ${p.glow},0 12px 50px #00000099`:`0 0 16px ${p.glow}44`,transform:hov===p.id?"translateY(-10px) scale(1.04)":"scale(1)",transition:"all 0.25s ease"}}>
+            {p.cost===0&&<div style={{position:"absolute",top:12,right:12,background:"#22c55e",color:"#fff",fontSize:9,fontWeight:900,padding:"3px 9px",borderRadius:12,zIndex:2}}>FREE</div>}
+            <div style={{padding:"28px 20px 16px",textAlign:"center"}}>
+              <div style={{fontSize:64,marginBottom:12,filter:`drop-shadow(0 0 16px ${p.color})`}}>{p.icon}</div>
+              <div style={{fontSize:16,fontWeight:900,color:"#fff",marginBottom:6}}>{p.name}</div>
+              <div style={{fontSize:11,color:"#9ca3af",lineHeight:1.6,marginBottom:14}}>{p.desc}</div>
+              <div style={{background:"#00000033",borderRadius:10,padding:"10px 12px",marginBottom:14}}>{Object.entries(p.rates).filter(([,v])=>v>0).map(([t,pct])=>(<div key={t} style={{display:"flex",justifyContent:"space-between",marginBottom:3}}><span style={{fontSize:10,color:TIER_STYLES[t].border,fontWeight:700}}>{t}</span><span style={{fontSize:10,color:"#6b7280"}}>{pct}%</span></div>))}</div>
+              <div style={{background:hov===p.id?p.color:p.color+"cc",borderRadius:12,padding:"11px 0",fontSize:13,fontWeight:800,color:"#fff"}}>{p.cost===0?"Open Free":`${p.cost} ${p.currency}`}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ── Pack Rip ──────────────────────────────────────────────────────────────────
+function PackRip({pack,onRipped}){
+  const [drag,setDrag]=useState(0),[dragging,setDragging]=useState(false),[ripped,setRipped]=useState(false);
+  const [shine,setShine]=useState({x:50,y:30});
+  const startX=useRef(0),packRef=useRef();
+  const threshold=110;
+  const onStart=e=>{if(ripped)return;setDragging(true);startX.current=e.touches?e.touches[0].clientX:e.clientX;};
+  const onMove=e=>{const cx=e.touches?e.touches[0].clientX:e.clientX,cy=e.clientY||300;if(packRef.current){const r=packRef.current.getBoundingClientRect();setShine({x:((cx-r.left)/r.width)*100,y:((cy-r.top)/r.height)*100});}if(!dragging)return;const dx=cx-startX.current;setDrag(Math.max(-threshold*1.3,Math.min(threshold*1.3,dx)));if(Math.abs(dx)>=threshold&&!ripped){setRipped(true);setDragging(false);setTimeout(onRipped,600);}};
+  const onEnd=()=>{if(!ripped){setDragging(false);setDrag(0);}};
+  const progress=Math.min(Math.abs(drag)/threshold,1),dir=drag>=0?1:-1;
+  return(
+    <div style={{minHeight:"100vh",background:`radial-gradient(ellipse at 50% 40%,#1e0840,#0a0a1a)`,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",fontFamily:"'Segoe UI',system-ui,sans-serif",overflow:"hidden",position:"relative"}}>
+      <div style={{position:"absolute",width:500,height:500,borderRadius:"50%",background:pack.color+"18",filter:"blur(80px)",top:"50%",left:"50%",transform:"translate(-50%,-50%)",pointerEvents:"none"}}/>
+      <div style={{fontSize:12,color:"#6b7280",letterSpacing:4,marginBottom:50,textTransform:"uppercase",zIndex:2}}>{ripped?"✨ Here we go...":"← Drag to rip open →"}</div>
+      <div ref={packRef} style={{position:"relative",width:280,height:400,userSelect:"none",zIndex:2,cursor:ripped?"default":"grab"}} onMouseDown={onStart} onMouseMove={onMove} onMouseUp={onEnd} onMouseLeave={onEnd} onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd}>
+        <div style={{position:"absolute",inset:0,zIndex:5,pointerEvents:"none",borderRadius:28,overflow:"hidden"}}><div style={{position:"absolute",inset:0,background:`radial-gradient(ellipse 70% 60% at ${shine.x}% ${shine.y}%,rgba(255,255,255,0.18) 0%,transparent 65%)`,mixBlendMode:"screen"}}/><div style={{position:"absolute",inset:0,background:`linear-gradient(${shine.x*1.5}deg,rgba(255,0,128,0.06),rgba(128,0,255,0.06),rgba(0,200,255,0.06),rgba(255,200,0,0.06))`,mixBlendMode:"color-dodge"}}/></div>
+        <div style={{position:"absolute",bottom:0,left:0,right:0,height:"82%",borderRadius:"0 0 28px 28px",overflow:"hidden",background:pack.bg,border:`3px solid ${pack.color}`,borderTop:"none",boxShadow:`0 0 60px ${pack.glow},0 20px 60px #00000099`}}>
+          <div style={{height:"100%",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:14,padding:"0 20px"}}><div style={{fontSize:86,filter:`drop-shadow(0 0 20px ${pack.color})`}}>{pack.icon}</div><div style={{fontSize:21,fontWeight:900,color:"#fff",textAlign:"center"}}>{pack.name}</div><div style={{fontSize:12,color:pack.color,textAlign:"center"}}>{pack.desc}</div><div style={{display:"flex",flexWrap:"wrap",gap:5,justifyContent:"center"}}>{Object.entries(pack.rates).filter(([,v])=>v>0).map(([t,p])=>(<span key={t} style={{fontSize:9,color:TIER_STYLES[t].border,background:TIER_STYLES[t].border+"18",border:`1px solid ${TIER_STYLES[t].border}44`,borderRadius:20,padding:"2px 8px",fontWeight:700}}>{t} {p}%</span>))}</div></div>
+          <div style={{position:"absolute",top:0,left:0,right:0,height:"40%",background:"linear-gradient(to bottom,rgba(255,255,255,0.07),transparent)",pointerEvents:"none"}}/>
+        </div>
+        <div style={{position:"absolute",top:0,left:0,right:0,height:"22%",borderRadius:"28px 28px 0 0",overflow:"hidden",background:pack.bg,border:`3px solid ${pack.color}`,borderBottom:"none",transform:ripped?`translateX(${dir*300}px) translateY(-60px) rotate(${dir*20}deg)`:`translateX(${drag*0.85}px) rotate(${drag*0.04}deg)`,transition:ripped?"transform 0.5s cubic-bezier(.4,0,.2,1)":dragging?"none":"transform 0.3s ease",boxShadow:`0 0 30px ${pack.glow}`,zIndex:3}}>
+          <div style={{position:"absolute",bottom:0,left:0,right:0,height:4,background:`repeating-linear-gradient(90deg,${pack.color} 0,${pack.color} 8px,transparent 8px,transparent 16px)`,opacity:0.9}}/>
+          <div style={{position:"absolute",inset:0,display:"flex",alignItems:"center",justifyContent:"center"}}><div style={{fontSize:12,color:pack.color,fontWeight:800,opacity:0.7,letterSpacing:2}}>TEAR HERE</div></div>
+        </div>
+        {!ripped&&drag!==0&&(<div style={{position:"absolute",top:"19%",left:"8%",right:"8%",height:4,background:"#ffffff15",borderRadius:2,zIndex:4}}><div style={{height:"100%",width:`${progress*100}%`,background:pack.color,borderRadius:2,marginLeft:dir<0?`${(1-progress)*100}%`:0}}/></div>)}
+      </div>
+    </div>
+  );
+}
+
+// ── Cards Reveal ──────────────────────────────────────────────────────────────
+function CardsReveal({pack,cards,onDone}){
+  const [spawned,setSpawned]=useState(false),[revealed,setRevealed]=useState([]),[flash,setFlash]=useState(null),[confetti,setConfetti]=useState(null),[inspecting,setInspecting]=useState(null);
+  const allDone=revealed.length===cards.length;
+  useEffect(()=>{const t=setTimeout(()=>setSpawned(true),80);return()=>clearTimeout(t);},[]);
+  const reveal=useCallback(i=>{if(revealed.includes(i)){setInspecting(cards[i]);return;}const tier=TIER_STYLES[cards[i].tier];setRevealed(r=>[...r,i]);setFlash({color:tier.flashColor,k:Date.now()});if(["Epic","Legendary","Shiny"].includes(cards[i].tier))setConfetti({color:tier.border,k:Date.now()});},[revealed,cards]);
+  const rows=[cards.slice(0,3),cards.slice(3)].filter(r=>r.length>0);
+  return(
+    <div style={{minHeight:"100vh",background:`radial-gradient(ellipse at 50% 30%,#1e0840,#0a0a1a)`,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",fontFamily:"'Segoe UI',system-ui,sans-serif",padding:"30px 16px 100px",position:"relative",overflow:"hidden"}}>
+      <div style={{position:"absolute",width:600,height:300,borderRadius:"50%",background:pack.color+"14",filter:"blur(60px)",top:"30%",left:"50%",transform:"translate(-50%,-50%)",pointerEvents:"none"}}/>
+      {flash&&<Flash key={flash.k} color={flash.color}/>}
+      {confetti&&<Confetti key={confetti.k} color={confetti.color}/>}
+      <div style={{fontSize:13,color:"#6b7280",letterSpacing:3,marginBottom:36,textTransform:"uppercase",zIndex:2}}>{allDone?"✨ All revealed! Tap to inspect":"Tap a card to reveal · "+(cards.length-revealed.length)+" remaining"}</div>
+      {rows.map((row,ri)=>(<div key={ri} style={{display:"flex",gap:24,justifyContent:"center",marginBottom:24,zIndex:2}}>{row.map((card,li)=>{const i=ri===0?li:3+li;return <RevealCard key={i} card={card} index={i} spawned={spawned} isRevealed={revealed.includes(i)} packColor={pack.color} onClick={()=>reveal(i)}/>;})}</div>))}
+      <button onClick={allDone?onDone:undefined} style={{marginTop:12,background:allDone?"linear-gradient(135deg,#f472b6,#a855f7)":"transparent",border:"none",borderRadius:16,padding:"16px 52px",color:allDone?"#fff":"transparent",fontSize:16,fontWeight:900,cursor:allDone?"pointer":"default",letterSpacing:1,boxShadow:allDone?"0 0 30px #f472b666":"none",opacity:allDone?1:0,transition:"opacity 0.4s ease",pointerEvents:allDone?"auto":"none",zIndex:2}}>✦ Back to Packs</button>
+      {inspecting&&<DetailModal card={inspecting} onClose={()=>setInspecting(null)}/>}
+      <style>{`@keyframes spinShine{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}`}</style>
+    </div>
+  );
+}
+
+// ── Battle placeholder ────────────────────────────────────────────────────────
+function BattlePlaceholder({deck,onNavigate}){
+  if(deck.length<5)return(<div style={{minHeight:"100vh",paddingBottom:80,background:"radial-gradient(ellipse at 50% 30%,#1e0840,#0a0a1a)",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",fontFamily:"'Segoe UI',system-ui,sans-serif",padding:"40px 24px",textAlign:"center"}}><div style={{fontSize:64,marginBottom:16}}>⚔️</div><div style={{fontSize:22,fontWeight:900,color:"#fff",marginBottom:10}}>Build Your Deck First</div><div style={{fontSize:13,color:"#6b7280",lineHeight:1.7,maxWidth:260,marginBottom:24}}>You need a full deck of 5 cards before you can battle.</div><button onClick={()=>onNavigate("deck")} style={{background:"linear-gradient(135deg,#f472b6,#a855f7)",border:"none",borderRadius:14,padding:"13px 32px",color:"#fff",fontSize:14,fontWeight:800,cursor:"pointer"}}>⚔️ Build Deck</button></div>);
+  return(<div style={{minHeight:"100vh",paddingBottom:80,background:"radial-gradient(ellipse at 50% 30%,#1e0840,#0a0a1a)",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",fontFamily:"'Segoe UI',system-ui,sans-serif",padding:"40px 24px",textAlign:"center"}}><div style={{fontSize:72,marginBottom:20,filter:"drop-shadow(0 0 20px #f472b644)"}}>🏆</div><div style={{fontSize:26,fontWeight:900,color:"#fff",marginBottom:10}}>Battle Arena</div><div style={{fontSize:14,color:"#6b7280",lineHeight:1.7,maxWidth:280,marginBottom:8}}>Your deck is ready. Turn-based AI combat coming next!</div><div style={{display:"flex",gap:8,justifyContent:"center",flexWrap:"wrap",marginBottom:24}}>{deck.map((c,i)=>{const tier=TIER_STYLES[c.tier],type=TYPE_COLORS[c.type]||TYPE_COLORS.Magic;return(<div key={i} style={{background:`linear-gradient(160deg,${type.bg},#0a0a1a)`,border:`1px solid ${tier.border}`,borderRadius:10,padding:"6px 10px",fontSize:10,color:"#fff",fontWeight:700}}>{type.icon} {c.name}</div>);})}</div><div style={{background:"#f472b622",border:"1px solid #f472b644",borderRadius:12,padding:"8px 20px",fontSize:12,fontWeight:700,color:"#f472b6",letterSpacing:1}}>COMING NEXT</div></div>);
+}
+
+// ── Root ──────────────────────────────────────────────────────────────────────
+export default function App(){
+  const [nav,setNav]=useState("home");
+  const [packPhase,setPackPhase]=useState("select");
+  const [activePack,setActivePack]=useState(null);
+  const [activeCards,setActiveCards]=useState(null);
+  const [collection,setCollection]=useState([]);
+  const [deck,setDeck]=useState([]);
+  const [pixels]=useState(2400);
+  const [gems]=useState(120);
+  const [dailyClaimed,setDailyClaimed]=useState(false);
+  const openPack=p=>{setActivePack(p);setActiveCards(rollCards(p));setPackPhase("rip");};
+  const onRipped=()=>setPackPhase("reveal");
+  const onPackDone=()=>{if(activeCards)setCollection(prev=>[...prev,...activeCards]);setActivePack(null);setActiveCards(null);setPackPhase("select");};
+  const claimDaily=()=>{setDailyClaimed(true);openPack(PACKS.find(p=>p.id==="daily"));setNav("packs");};
+  const showNav=!(nav==="packs"&&packPhase!=="select");
+  return(
+    <div style={{fontFamily:"'Segoe UI',system-ui,sans-serif",background:"#0a0a1a",minHeight:"100vh"}}>
+      {nav==="home"       && <HomeScreen collection={collection} deck={deck} pixels={pixels} gems={gems} dailyClaimed={dailyClaimed} onClaimDaily={claimDaily} onNavigate={setNav}/>}
+      {nav==="collection" && <CollectionScreen collection={collection}/>}
+      {nav==="packs"      && packPhase==="select" && <PackSelectScreen onOpen={openPack}/>}
+      {nav==="packs"      && packPhase==="rip"    && <PackRip pack={activePack} onRipped={onRipped}/>}
+      {nav==="packs"      && packPhase==="reveal" && <CardsReveal pack={activePack} cards={activeCards} onDone={onPackDone}/>}
+      {nav==="deck"       && <DeckBuilderScreen collection={collection} deck={deck} onSaveDeck={d=>{setDeck(d);}} onNavigate={setNav}/>}
+      {nav==="battle"     && <BattlePlaceholder deck={deck} onNavigate={setNav}/>}
+      {showNav && <BottomNav active={nav} onChange={n=>{if(n!=="packs")setPackPhase("select");setNav(n);}}/>}
+    </div>
+  );
+}
